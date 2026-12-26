@@ -24,86 +24,33 @@
 package io.papermc.adventurex.nbt.dfu;
 
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.Lifecycle;
 import com.mojang.serialization.RecordBuilder;
-import java.util.Optional;
-import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 import net.kyori.adventure.nbt.BinaryTag;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
-import org.jetbrains.annotations.Nullable;
 
-final class CompoundBinaryTagRecordBuilder implements RecordBuilder<BinaryTag> {
-  private final BinaryTagOps ops;
-  private final CompoundBinaryTag.Builder builder = CompoundBinaryTag.builder();
-  private Lifecycle life = Lifecycle.experimental();
-  private DataResult.@Nullable Error<BinaryTag> error = null;
-
+final class CompoundBinaryTagRecordBuilder extends RecordBuilder.AbstractStringBuilder<BinaryTag, CompoundBinaryTag.Builder> {
   CompoundBinaryTagRecordBuilder(final BinaryTagOps ops) {
-    this.ops = ops;
+    super(ops);
   }
 
   @Override
-  public DynamicOps<BinaryTag> ops() {
-    return this.ops;
+  protected CompoundBinaryTag.Builder initBuilder() {
+    return CompoundBinaryTag.builder();
   }
 
   @Override
-  public RecordBuilder<BinaryTag> add(final BinaryTag key, final BinaryTag value) {
-    this.builder.put(BinaryTagOpsImpl.unwrapString(key), value);
-    return this;
+  protected CompoundBinaryTag.Builder append(final String key, final BinaryTag value, final CompoundBinaryTag.Builder builder) {
+    return builder.put(key, value);
   }
 
   @Override
-  public RecordBuilder<BinaryTag> add(final BinaryTag key, final DataResult<BinaryTag> value) {
-    if (value.error().isPresent()) {
-      this.error = value.error().get();
+  protected DataResult<BinaryTag> build(final CompoundBinaryTag.Builder builder, final BinaryTag prefix) {
+    if (prefix.equals(this.ops().empty())) {
+      return DataResult.success(builder.build());
+    } else if (prefix instanceof final CompoundBinaryTag compoundBinaryTag) {
+      return DataResult.success(CompoundBinaryTag.builder().put(compoundBinaryTag).put(builder.build()).build());
     } else {
-      this.add(key, value.result().orElseThrow(() -> new IllegalStateException("Neither error or result was present")));
-    }
-    return this;
-  }
-
-  @Override
-  public RecordBuilder<BinaryTag> add(final DataResult<BinaryTag> key, final DataResult<BinaryTag> value) {
-    if (key.error().isPresent()) {
-      this.error = key.error().get();
-    } else {
-      this.add(key.result().orElseThrow(() -> new IllegalStateException("Neither error or result was present")), value);
-    }
-    return this;
-  }
-
-  @Override
-  public RecordBuilder<BinaryTag> withErrorsFrom(final DataResult<?> result) {
-    if (result.error().isPresent()) {
-      this.error = result.error().get().map(x -> this.ops.empty());
-    }
-    return this;
-  }
-
-  @Override
-  public RecordBuilder<BinaryTag> setLifecycle(final Lifecycle lifecycle) {
-    this.life = lifecycle;
-    return this;
-  }
-
-  @Override
-  public RecordBuilder<BinaryTag> mapError(final UnaryOperator<String> onError) {
-    if (this.error != null) {
-      final Supplier<String> oldMessage = this.error.messageSupplier();
-      this.error = new DataResult.Error<>(() -> onError.apply(oldMessage.get()), Optional.empty(), this.life);
-    }
-    return this;
-  }
-
-  @Override
-  public DataResult<BinaryTag> build(final BinaryTag prefix) {
-    if (this.error != null) {
-      return DataResult.error(this.error.messageSupplier(), this.life);
-    } else {
-      return DataResult.success(this.builder.build(), this.life);
+      return DataResult.error(() -> "Expected a compound, got " + prefix.type(), prefix);
     }
   }
 }
